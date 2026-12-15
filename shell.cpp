@@ -11,11 +11,12 @@ class Shell
 
         void displayPath();
         void Tokenizer(string command);
-
+        string TildeExpansion(string command);
     private:
         string username;
         string hostname;
         string currentAddress;
+        const string homeDir  = "/home/"+ username;
         vector<string> tokens;
 };
 
@@ -28,9 +29,10 @@ Shell::Shell(string username, string hostname, string currentAddress)
 
 void Shell::displayPath()
 {
-    if (currentAddress.substr(0, 5) == "/home")
+    int sizeHomeDir = homeDir.size();
+    if (currentAddress.substr(0, sizeHomeDir) == homeDir)
     {
-        currentAddress = "~" + currentAddress.substr(5);
+        currentAddress = "~" + currentAddress.substr(sizeHomeDir);
     }
     if (tokens.size() == 0)
     {
@@ -38,6 +40,14 @@ void Shell::displayPath()
     }
 }
 
+string Shell::TildeExpansion(string token)
+{
+    if (token[0] == '~')
+    {
+        token = "/home/"+ username + token.substr(1);
+    }
+    return token;
+}
 void Shell::Tokenizer(string command)
 {
 
@@ -50,7 +60,7 @@ void Shell::Tokenizer(string command)
             if (!token.empty()) // این شرط برای اینه که اگر توکن خالی بود، به لیست اضافه نشه و فقط وقتی توکن پر بود، به لیست اضافه بشه
                                 // مگه توکن میتونه خالی باشه؟ بله، وقتی که چند تا فاصله پشت سر هم باشه، توکن خالی میشه و نباید به لیست اضافه بشه
             {
-                tokens.push_back(token);
+                tokens.push_back(TildeExpansion(token));
                 token.clear();
             }
         }
@@ -58,7 +68,7 @@ void Shell::Tokenizer(string command)
         {
             if (!token.empty())
             {
-                tokens.push_back(token);
+                tokens.push_back(TildeExpansion(token));
                 token.clear();
             }
         }
@@ -69,7 +79,7 @@ void Shell::Tokenizer(string command)
     }
     if (!token.empty()) //برای آخرین کلمه، چون بعد از آخرین کلمه فاصله یا تب نیست، باید این شرط رو اضافه کنیم تا آخرین کلمه هم به لیست اضافه بشه
     {
-        tokens.push_back(token);
+        tokens.push_back(TildeExpansion(token));
     }
 }
 int main()
