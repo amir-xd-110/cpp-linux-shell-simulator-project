@@ -64,9 +64,20 @@ bool Directory::add_child(const string& name, shared_ptr<Node> node)
     {
         return false;
     }
-    if (this != node.get())
+    if (this == node.get())
     {
         return false;
+    }
+    Directory* ancestor = this;
+
+    while (ancestor != nullptr)
+    {
+        if (ancestor == node.get())
+        {
+            return false;
+        }
+
+        ancestor = ancestor->get_parent();
     }
     auto it = children.find(name);
     if (it == children.end())
@@ -109,7 +120,6 @@ public:
     void set_content(const string& s) {content = s;}
 protected:
 };
-
 
 
 
