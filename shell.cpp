@@ -1,8 +1,33 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <map>
 
 using namespace std;
+
+class Command
+{
+    public:
+        virtual ~Command() {}
+        virtual void execute(vector<string> args) = 0;
+};
+//example command
+class PwdCommand : public Command
+{
+    public:
+        void execute(vector<string> args) override
+        {
+            cout << "Executing pwd command" << endl;
+        }
+};
+class ExitCommand : public Command
+{
+    public:
+        void execute(vector<string> args) override
+        {
+            exit(0);
+        }
+};
 
 class Shell
 {
@@ -12,12 +37,13 @@ class Shell
         void displayPath();
         void Tokenizer(string command);
         string TildeExpansion(string command);
+        void executeCommand();
     private:
         string username;
         string hostname;
         string currentAddress;
-        const string homeDir  = "/home/"+ username;
         vector<string> tokens;
+        map<string, Command*> commands;
 };
 
 Shell::Shell(string username, string hostname, string currentAddress)
@@ -25,24 +51,45 @@ Shell::Shell(string username, string hostname, string currentAddress)
     this->username = username;
     this->hostname = hostname;
     this->currentAddress = currentAddress;
+
+    //example
+    commands["pwd"] = new PwdCommand();
+    commands["exit"] = new ExitCommand();
 }
 
 void Shell::displayPath()
 {
+    string homeDir = "/home/" + username;
     int sizeHomeDir = homeDir.size();
-    if (currentAddress.substr(0, sizeHomeDir) == homeDir)
+    
+   
+    string pathToShow = currentAddress;
+
+    if (pathToShow.substr(0, sizeHomeDir) == homeDir)
     {
-        currentAddress = "~" + currentAddress.substr(sizeHomeDir);
+        pathToShow = "~" + pathToShow.substr(sizeHomeDir);
     }
-    if (tokens.size() == 0)
-    {
-        cout << username << "@" << hostname << ":" << currentAddress << "$ ";
-    }
+    cout << username << "@" << hostname << ":" << pathToShow << "$ ";
 }
 
+void Shell::executeCommand()
+{
+    if (tokens.empty()) return;
+
+    string cmdName = tokens[0]; // کلمه اول می‌شود اسم دستور
+
+    if (commands.find(cmdName) != commands.end())
+    {
+        commands[cmdName]->execute(tokens); // اجرای دستور
+    }
+    else
+    {
+        cout << "bash: " << cmdName << ": command not found" << endl;
+    }
+}
 string Shell::TildeExpansion(string token)
 {
-    if (token[0] == '~')
+    if (!token.empty() && token[0] == '~')
     {
         token = "/home/"+ username + token.substr(1);
     }
@@ -89,7 +136,15 @@ int main()
     shell.displayPath();
     while (getline(cin,prompt))
     {
-        shell.Tokenizer(prompt);
-        shell.displayPath();
+        try
+        {
+            shell.Tokenizer(prompt);
+            shell.executeCommand();
+            shell.displayPath();
+        }
+        catch (const exception& e)
+        {
+            cerr << "Error: " << e.what() << endl;
+        }
     }
 }
