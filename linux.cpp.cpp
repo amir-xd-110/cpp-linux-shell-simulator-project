@@ -122,7 +122,32 @@ protected:
 };
 
 
+//FileSystem ================================================
+class FileSystem 
+{
+private:
+    shared_ptr<Directory> root;
+    shared_ptr<Directory> homeAli;
+    shared_ptr<Directory> current;
+public:
+    FileSystem();
+    shared_ptr<Directory> get_root() const{return root;}
+    shared_ptr<Directory> get_current_directory() const{return current;}
+protected:
+};
 
+
+FileSystem::FileSystem()
+{
+    shared_ptr<Directory> home;
+    root = make_shared<Directory>();
+    home = make_shared<Directory>();
+    root->add_child("home",home);
+    homeAli = make_shared<Directory>();
+    home->add_child("Ali",homeAli);
+    current = homeAli;
+
+}
 
 
 int main() 
