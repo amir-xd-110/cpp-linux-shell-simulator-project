@@ -10,17 +10,18 @@ class Node
 private:
     Directory* parent;
     bool directory;
-
+    string name;
 
 public:
     virtual ~Node() = default;
     bool isDirectory() const {return directory;}
     void set_parent(Directory* d) {parent = d;}
     Directory* get_parent() const {return parent;}
+    string get_name() const {return name;}
     virtual string get_type() const = 0;
 
 protected:
-    Node(bool d): parent(nullptr) , directory(d) {}
+    Node(string n , bool d): parent(nullptr) ,name(n), directory(d) {}
 
 
 };
@@ -35,10 +36,10 @@ private:
     map<string, shared_ptr<Node>> children;
 
 public:
-    Directory() : Node(true){}
+    Directory(string n) : Node(n,true){}
     string get_type() const override {return "Directory";}
     shared_ptr<Node> get_child (const string& name) const;
-    bool add_child(const string& name, shared_ptr<Node> node);
+    bool add_child( shared_ptr<Node> node);
     bool remove_child(const string& name);
     const map<string, shared_ptr<Node>>& get_children() const {return this->children;}
 protected:
@@ -58,7 +59,7 @@ shared_ptr<Node> Directory::get_child (const string& name) const
 }
 
 
-bool Directory::add_child(const string& name, shared_ptr<Node> node)
+bool Directory::add_child(shared_ptr<Node> node)
 {
     if(node == nullptr)
     {
@@ -79,12 +80,12 @@ bool Directory::add_child(const string& name, shared_ptr<Node> node)
 
         ancestor = ancestor->get_parent();
     }
-    auto it = children.find(name);
+    auto it = children.find(node->get_name());
     if (it == children.end())
     {
         if(node->get_parent()== nullptr)
         {
-            children.emplace(name, node);
+            children.emplace(node->get_name(), node);
             node->set_parent(this);
             return true;
         }
@@ -114,7 +115,7 @@ class File : public Node
 private:
     string content;
 public:
-    File(string text) : Node(false), content(text){}
+    File(string n,string text) : Node(n,false), content(text){}
     string get_type() const override {return "File";}
     string get_content() const{return content;}
     void set_content(const string& s) {content = s;}
@@ -140,11 +141,11 @@ protected:
 FileSystem::FileSystem()
 {
     shared_ptr<Directory> home;
-    root = make_shared<Directory>();
-    home = make_shared<Directory>();
-    root->add_child("home",home);
-    homeAli = make_shared<Directory>();
-    home->add_child("Ali",homeAli);
+    root = make_shared<Directory>("/");
+    home = make_shared<Directory>("home");
+    root->add_child(home);
+    homeAli = make_shared<Directory>("Ali");
+    home->add_child(homeAli);
     current = homeAli;
 
 }
