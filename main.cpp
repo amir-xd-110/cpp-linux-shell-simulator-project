@@ -3,6 +3,7 @@
 #include <string>
 #include <memory>
 #include <map>
+#include <algorithm>
 using namespace std;
 
 // ==================== FileSystem ====================
@@ -122,6 +123,7 @@ public:
     FileSystem();
     shared_ptr<Directory> get_root() const{return root;}
     shared_ptr<Directory> get_current_directory() const{return current;}
+    string get_current_path()const;
 protected:
 };
 
@@ -135,6 +137,43 @@ FileSystem::FileSystem()
     home->add_child(homeAli);
     current = homeAli;
 }
+
+
+string FileSystem::get_current_path() const
+{
+    vector<string>name;
+    Directory* directory = current.get();
+    while(directory != nullptr)
+    {
+
+        name.push_back(directory->get_name());
+        directory = directory->get_parent();
+    }
+    reverse(name.begin(), name.end());
+    string temp;
+
+    for (int i = 0 ; i < name.size() ; i++)
+    {
+        if("/" == name[i]){continue;}
+        temp += ("/"+name[i]);
+    }
+    if (temp == ""){return "/";}
+    return temp;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // ==================== Shell ====================
 class Command
