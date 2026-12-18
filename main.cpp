@@ -152,7 +152,21 @@ class PwdCommand : public Command
             out << "Executing pwd command" << endl;
         }
 };
+class CdCommand : public Command
+{
+    public:
+        CdCommand(FileSystem* fs): fs(fs){}
+        void execute(const vector<string>& tokens, ostream& out) override
+        {
+            if (tokens.size() == 1)
+            {
+                //currentAddress = "/home/" + username;
+            }
+        }
+    private:
+        FileSystem* fs;
 
+};
 class ExitCommand : public Command
 {
     public:
@@ -171,7 +185,7 @@ class Shell
         void displayPath();
         void Tokenizer(string command);
         string TildeExpansion(string command);
-        void executeCommand();
+        void executeManager();
         void set_filesystem(FileSystem* filesystem);
     private:
         string username;
@@ -220,7 +234,7 @@ void Shell::displayPath()
     cout << username << "@" << hostname << ":" << pathToShow << "$ ";
 }
 
-void Shell::executeCommand()
+void Shell::executeManager()
 {
     if (tokens.empty()) return;
 
@@ -291,7 +305,7 @@ int main()
         try
         {
             shell.Tokenizer(prompt);
-            shell.executeCommand();
+            shell.executeManager();
             shell.displayPath();
         }
         catch (const exception& e)
