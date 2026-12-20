@@ -113,17 +113,23 @@ public:
 protected:
 };
 
+
+
+
+
 class FileSystem
 {
 private:
     shared_ptr<Directory> root;
     shared_ptr<Directory> home;
     shared_ptr<Directory> current;
+    shared_ptr<Directory> find_parent(Directory* target);
 public:
     FileSystem();
     shared_ptr<Directory> get_root() const{return root;}
     shared_ptr<Directory> get_current_directory() const{return current;}
     string get_current_path()const;
+    bool change_Directory(const string& path);
 protected:
 };
 
@@ -162,8 +168,94 @@ string FileSystem::get_current_path() const
 }
 
 
+bool FileSystem::change_Directory(const string& path)
+{
+    if (path == "") {return false;}
+    if (path == ".") {return true;}
+
+    if (path == "/")
+    {
+        current = root;
+        return true;
+    }
+
+    if (path == "..")
+    {
+        if (current == root){return true;}
+        current = find_parent(current.get());
+        return true;
+    }
 
 
+    Directory* start;
+    string temp = path;
+    if(path[0] == '/')
+    {
+        start = root.get();
+        int slash_pos = temp.find('/');
+        temp = temp.substr(slash_pos + 1);
+        shared_ptr<Directory> next;
+        while (true)
+        {
+            slash_pos = temp.find('/');            
+            string part = temp.substr(0,slash_pos);
+            temp = temp.substr(slash_pos + 1);
+            shared_ptr<Node> child = start->get_child(part);
+            if(child == nullptr) {return false;}
+            next = dynamic_pointer_cast<Directory>(child);
+            if(next == nullptr){return false;}
+            start = next.get();
+            if (slash_pos == string::npos){break;}
+        }
+        current = next;
+    }
+    else
+    {
+        start = current.get();
+        shared_ptr<Node> child = start->get_child(path);
+        if(child == nullptr) {return false;}
+        shared_ptr<Directory> next;
+        next = dynamic_pointer_cast<Directory>(child);
+        if(next == nullptr){return false;}
+        current = next;
+    }
+    return true;
+}
+
+
+
+shared_ptr<Directory> FileSystem::find_parent(Directory* target)
+{
+    vector<shared_ptr<Directory>> directories;
+    directories.push_back(root);
+
+    while (!directories.empty())
+    {
+        shared_ptr<Directory> directory = directories.back();
+        directories.pop_back();
+
+        for (auto it = directory->get_children().begin();
+             it != directory->get_children().end(); it++)
+        {
+            shared_ptr<Node> child = it->second;
+
+            if (child.get() == target)
+            {
+                return directory;
+            }
+
+            if (child->isDirectory())
+            {
+                shared_ptr<Directory> next =
+                    dynamic_pointer_cast<Directory>(child);
+
+                directories.push_back(next);
+            }
+        }
+    }
+
+    return nullptr;
+}
 
 
 
