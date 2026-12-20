@@ -259,6 +259,43 @@ shared_ptr<Directory> FileSystem::find_parent(Directory* target)
 
 
 
+class Command
+{
+private:
+public:
+    virtual ~Command() {}
+    virtual void execute(const vector<string>& args,FileSystem& fs, ostream& out) = 0;
+protected:
+};
+
+class PwdCommand : public Command
+{
+private:
+public:
+    void execute(const vector<string>& args,FileSystem& fs, ostream& out) override {out << fs.get_current_path() << endl;}
+protected:
+};
+
+
+class CdCommand : public Command
+{
+private:
+public:
+protected:
+};
+
+
+
+class ExitCommand : public Command
+{
+private:
+public:
+    void execute(const vector<string>& args,FileSystem& fs, ostream& out) override
+    {
+        exit(0);
+    }
+protected:
+};
 
 
 
@@ -268,30 +305,7 @@ shared_ptr<Directory> FileSystem::find_parent(Directory* target)
 
 
 // ==================== Shell ====================
-class Command
-{
-    public:
-        virtual ~Command() {}
-        virtual void execute(const vector<string>& args, ostream& out) = 0;
-};
 
-class PwdCommand : public Command
-{
-    public:
-        void execute(const vector<string>& args, ostream& out) override
-        {
-            out << "Executing pwd command" << endl;
-        }
-};
-
-class ExitCommand : public Command
-{
-    public:
-        void execute(const vector<string>& args, ostream& out) override
-        {
-            exit(0);
-        }
-};
 
 class Shell
 {
