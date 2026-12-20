@@ -117,7 +117,7 @@ class FileSystem
 {
 private:
     shared_ptr<Directory> root;
-    shared_ptr<Directory> homeAli;
+    shared_ptr<Directory> home;
     shared_ptr<Directory> current;
 public:
     FileSystem();
@@ -133,9 +133,9 @@ FileSystem::FileSystem()
     root = make_shared<Directory>("/");
     home = make_shared<Directory>("home");
     root->add_child(home);
-    homeAli = make_shared<Directory>("Ali");
-    home->add_child(homeAli);
-    current = homeAli;
+    home = make_shared<Directory>("Ali");
+    home->add_child(home);
+    current = home;
 }
 
 
@@ -191,20 +191,25 @@ class PwdCommand : public Command
             out << "Executing pwd command" << endl;
         }
 };
-class CdCommand : public Command
-{
-    public:
-        CdCommand(FileSystem* fs): fs(fs){}
-        void execute(const vector<string>& tokens, ostream& out) override
-        {
-            if (tokens.size() == 1)
-            {
-                //currentAddress = "/home/" + username;
-            }
-        }
-    private:
-        FileSystem* fs;
+class CdCommand : public Command {
+private:
+    FileSystem* fs;
+public:
+    CdCommand(FileSystem* fs) : fs(fs) {}
 
+    void execute(const vector<string>& tokens, ostream& out) override {
+        if (tokens.size() == 1) {
+            // رفتن به پوشه خانه (/home/ali)
+            //fs->change_directory("/home/ali");
+        } 
+        else if (tokens.size() == 2) {
+            // رفتن به آدرس داده‌شده
+            //fs->change_directory(tokens[1]);
+        } 
+        else {
+            throw runtime_error("cd: too many arguments");
+        }
+    }
 };
 class ExitCommand : public Command
 {
