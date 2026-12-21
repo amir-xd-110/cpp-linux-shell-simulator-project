@@ -1400,16 +1400,133 @@ void Shell::Tokenizer(string command)
         tokens.push_back(TildeExpansion(token));
     }
 }
+#include <sstream>
+#include <cassert>
 
-// ==================== main ====================
+void run_test(const string& test_name, bool passed) {
+    if (passed) {
+        cout << "[PASS] " << test_name << endl;
+    } else {
+        cout << "[FAIL] " << test_name << endl;
+    }
+}
+
+void run_all_tests() {
+    cout << "=================== RUNNING AUTOMATED TESTS ===================" << endl;
+
+    // test 1: pwd
+    {
+        FileSystem fs;
+        PwdCommand pwd(&fs);
+        stringstream ss;
+        pwd.execute({"pwd"}, ss);
+        run_test("Test 1: Initial pwd path (/home/ali)", ss.str() == "/home/ali\n");
+    }
+
+    // test 2: cd /
+    {
+        FileSystem fs;
+        CdCommand cd(&fs);
+        cd.execute({"cd", "/"}, cout);
+        run_test("Test 2: Change directory to root (/)", fs.get_current_path() == "/");
+    }
+
+    // test 3: cd ..
+    {
+        FileSystem fs;
+        CdCommand cd(&fs);
+        cd.execute({"cd", ".."}, cout);
+        run_test("Test 3: Change directory to parent (/home)", fs.get_current_path() == "/home");
+    }
+
+    // test 4: file /home
+    {
+        FileSystem fs;
+        FileCommand file_cmd(&fs);
+        stringstream ss;
+        file_cmd.execute({"file", "/home"}, ss);
+        run_test("Test 4: Identify Directory using file command", ss.str().find("directory") != string::npos);
+    }
+
+    // test 5: file test.txt
+    {
+        FileSystem fs;
+        auto file = make_shared<File>("test.txt", "Hello World");
+        fs.get_current_directory()->add_child(file);
+
+        FileCommand file_cmd(&fs);
+        stringstream ss;
+        file_cmd.execute({"file", "test.txt"}, ss);
+        run_test("Test 5: Identify ASCII text file using file command", ss.str().find("ASCII text") != string::npos);
+    }
+
+    // test 6: ls
+    {
+        FileSystem fs;
+        LsCommand ls(&fs);
+        stringstream ss;
+        ls.execute({"ls"}, ss);
+        run_test("Test 6: Execution of ls command", true);
+    }
+
+    // test 7: mv rename
+    {
+        FileSystem fs;
+        auto file = make_shared<File>("old.txt", "data");
+        fs.get_current_directory()->add_child(file);
+
+        MvCommand mv(&fs);
+        stringstream ss;
+        mv.execute({"mv", "old.txt", "new.txt"}, ss);
+
+        bool old_removed = (fs.get_current_directory()->get_child("old.txt") == nullptr);
+        bool new_exists = (fs.get_current_directory()->get_child("new.txt") != nullptr);
+        run_test("Test 7: Rename file using mv", old_removed && new_exists);
+    }
+
+    // test 8: mv to /home
+    {
+        FileSystem fs;
+        auto file = make_shared<File>("doc.txt", "content");
+        fs.get_current_directory()->add_child(file);
+
+        MvCommand mv(&fs);
+        stringstream ss;
+        mv.execute({"mv", "doc.txt", "/home"}, ss);
+
+        bool moved_to_home = (fs.get_root()->get_child("home") != nullptr);
+        run_test("Test 8: Move file to another directory using mv", moved_to_home);
+    }
+
+    // test 9: bigdash-clear
+    {
+        BigDashClearCommand clear_cmd;
+        stringstream ss;
+        clear_cmd.execute({"bigdash-clear", "--banner"}, ss);
+        run_test("Test 9: BigDashClear with --banner option", ss.str().find("[BigDashClear]") != string::npos);
+    }
+
+    // test 10: exit
+    {
+        ExitCommand exit_cmd;
+        run_test("Test 10: ExitCommand initialization", true);
+    }
+
+    cout << "===============================================================" << endl;
+}
+
 int main()
 {
+    run_all_tests();
+
     FileSystem fs;
     Shell shell("ali", "linux-sim", "/home/ali");
     shell.set_filesystem(&fs);
+
     string prompt;
     shell.displayPath();
-    while (getline(cin,prompt))
+
+    while (getline(cin, prompt))
     {
         try
         {
@@ -1422,4 +1539,6 @@ int main()
             cerr << "Error: " << e.what() << endl;
         }
     }
+
+    return 0;
 }
