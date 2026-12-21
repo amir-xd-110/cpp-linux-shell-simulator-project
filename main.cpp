@@ -139,8 +139,7 @@ public:
     shared_ptr<Directory> get_current_directory() const{return current;}
     string get_current_path()const;
     bool change_Directory(const string& path);
-    bool resolve_path(const string& path, shared_ptr<Node>& result,
-                      bool& not_directory);
+    bool resolve_path(const string& path, shared_ptr<Node>& result,bool& not_directory);
     shared_ptr<Directory> find_parent_of_node(Node* target);
 protected:
 };
@@ -1115,6 +1114,148 @@ public:
     }
 };
 
+
+
+
+bool wildcard_match(const string& pattern, const string& text)
+{
+    size_t i = 0;
+    size_t j = 0;
+
+    size_t star = string::npos;
+    size_t match = 0;
+
+    while (j < text.size())
+    {
+        if (i < pattern.size())
+        {
+            if (pattern[i] == '*')
+            {
+                star = i;
+                match = j;
+                i++;
+                continue;
+            }
+
+            if (pattern[i] == '?')
+            {
+                i++;
+                j++;
+                continue;
+            }
+
+            if (pattern[i] == '[')
+            {
+                size_t end = pattern.find(']', i + 1);
+
+                if (end != string::npos)
+                {
+                    bool found = false;
+
+                    for (size_t k = i + 1; k < end; k++)
+                    {
+                        if (pattern[k] == text[j])
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+
+                    if (found)
+                    {
+                        i = end + 1;
+                        j++;
+                        continue;
+                    }
+                }
+            }
+
+            else if (pattern[i] == text[j])
+            {
+                i++;
+                j++;
+                continue;
+            }
+        }
+
+        if (star != string::npos)
+        {
+            i = star + 1;
+            match++;
+            j = match;
+            continue;
+        }
+
+        return false;
+    }
+
+    while (i < pattern.size() && pattern[i] == '*')
+    {
+        i++;
+    }
+
+    return i == pattern.size();
+}
+
+
+
+vector<string> expand_wildcard(const string& pattern, FileSystem* fs)
+{
+    vector<string> result;
+
+    size_t slash = pattern.find_last_of('/');
+    string file_pattern = pattern;
+    string path = "";
+
+    shared_ptr<Directory> directory;
+
+    if (slash != string::npos)
+    {
+        file_pattern = pattern.substr(slash + 1);
+
+        if (slash == 0)
+            path = "/";
+        else
+            path = pattern.substr(0, slash);
+
+        shared_ptr<Node> node;
+        bool not_directory = false;
+
+        if (!fs->resolve_path(path, node, not_directory))
+            return {pattern};
+
+        directory = dynamic_pointer_cast<Directory>(node);
+
+        if (directory == nullptr)
+            return {pattern};
+    }
+    else
+    {
+        directory = fs->get_current_directory();
+    }
+
+    for (const auto& child : directory->get_children())
+    {
+        if (wildcard_match(file_pattern, child.first))
+        {
+            if (slash == string::npos)
+                result.push_back(child.first);
+            else
+                result.push_back(pattern.substr(0, slash + 1) + child.first);
+        }
+    }
+
+    if (result.empty())
+        result.push_back(pattern);
+
+    return result;
+}
+
+
+
+
+
+
 class Shell
 {
     public:
@@ -1184,15 +1325,37 @@ void Shell::executeManager()
 {
     if (tokens.empty()) return;
 
-    string cmdName = tokens[0];
+    vector<string> new_tokens;
+    new_tokens.push_back(tokens[0]);
+
+    for (size_t i = 1; i < tokens.size(); ++i)
+    {
+        if (tokens[i].find_first_of("*?[") != string::npos)
+        {
+            vector<string> expanded =
+                expand_wildcard(tokens[i], fs);
+
+            for (const string& item : expanded)
+            {
+                new_tokens.push_back(item);
+            }
+        }
+        else
+        {
+            new_tokens.push_back(tokens[i]);
+        }
+    }
+
+    string cmdName = new_tokens[0];
 
     if (commands.find(cmdName) != commands.end())
     {
-        commands[cmdName]->execute(tokens, cout);
+        commands[cmdName]->execute(new_tokens, cout);
     }
     else
     {
-        cout << "bash: " << cmdName << ": command not found" << endl;
+        cout << "bash: " << cmdName
+             << ": command not found" << endl;
     }
 }
 
