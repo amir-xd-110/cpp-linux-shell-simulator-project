@@ -312,6 +312,65 @@ class ExitCommand : public Command
         }
 };
 
+
+
+class FileCommand : public Command
+{
+private:
+    FileSystem* fs;
+
+public:
+    FileCommand(FileSystem* fs) : fs(fs) {}
+
+    void execute(const vector<string>& args, ostream& out) override
+    {
+        if (args.size() == 1)
+        {
+            throw runtime_error("file: missing operand");
+        }
+
+        for (size_t i = 1; i < args.size(); ++i)
+        {
+            string path = args[i];
+            auto currentDir = fs->get_current_directory();
+            auto child = currentDir->get_child(path);
+
+            if (child == nullptr)
+            {
+                throw runtime_error("file: cannot open '" + path + "' (No such file or directory)");
+            }
+
+            if (child->isDirectory())
+            {
+                out << path << ": directory" << endl;
+            }
+            else
+            {
+                auto file = dynamic_pointer_cast<File>(child);
+                string content = file->get_content();
+
+                if (content.empty())
+                {
+                    out << path << ": empty" << endl;
+                }
+                else if (path.size() >= 4 && path.substr(path.size() - 4) == ".cpp")
+                {
+                    out << path << ": C++ source, ASCII text" << endl;
+                }
+                else if (path.size() >= 2 && path.substr(path.size() - 2) == ".h")
+                {
+                    out << path << ": C++ source, ASCII text" << endl;
+                }
+                else
+                {
+                    out << path << ": ASCII text" << endl;
+                }
+            }
+        }
+    }
+};
+
+
 class Shell
 {
     public:
@@ -354,6 +413,7 @@ Shell::~Shell()
 void Shell::set_filesystem(FileSystem* filesystem)
 {
     fs = filesystem;
+    commands["file"] = new FileCommand(fs);
 }
 
 void Shell::displayPath()
