@@ -170,8 +170,13 @@ string FileSystem::get_current_path() const
 
 bool FileSystem::change_Directory(const string& path)
 {
-    if (path == "") {return false;}
+    if (path == "") {return true;}
     if (path == ".") {return true;}
+    string temp = path;
+    while (temp.size() > 1 && temp.back() == '/')
+    {
+        temp.pop_back();
+    }
 
     if (path == "/")
     {
@@ -187,37 +192,80 @@ bool FileSystem::change_Directory(const string& path)
     }
 
 
-    Directory* start;
-    string temp = path;
+    shared_ptr<Directory> start;
     if(path[0] == '/')
     {
-        start = root.get();
-        int slash_pos = temp.find('/');
+        start = root;
+        //int slash_pos = temp.find('/');
+        size_t slash_pos = temp.find('/');
         temp = temp.substr(slash_pos + 1);
         shared_ptr<Directory> next;
         while (true)
         {
             slash_pos = temp.find('/');            
             string part = temp.substr(0,slash_pos);
-            temp = temp.substr(slash_pos + 1);
-            shared_ptr<Node> child = start->get_child(part);
-            if(child == nullptr) {return false;}
-            next = dynamic_pointer_cast<Directory>(child);
-            if(next == nullptr){return false;}
-            start = next.get();
-            if (slash_pos == string::npos){break;}
+            if (part == "..")
+            {
+                if (start->get_parent() != nullptr)
+                {
+                    start = find_parent(start.get());
+                }
+                if (slash_pos == string::npos){break;}
+                temp = temp.substr(slash_pos + 1);
+            }
+            else if(part == ".")
+            {
+                if (slash_pos == string::npos){break;}
+                temp = temp.substr(slash_pos + 1);
+            }
+            else
+            {
+                shared_ptr<Node> child = start->get_child(part) ;
+                if(child == nullptr) {return false;}
+                next = dynamic_pointer_cast<Directory>(child);
+                if(next == nullptr){return false;}
+                start = next;
+                if (slash_pos == string::npos){break;}
+                temp = temp.substr(slash_pos + 1);
+            }
         }
-        current = next;
+        current = start;
     }
     else
     {
-        start = current.get();
-        shared_ptr<Node> child = start->get_child(path);
-        if(child == nullptr) {return false;}
+        start = current;
         shared_ptr<Directory> next;
-        next = dynamic_pointer_cast<Directory>(child);
-        if(next == nullptr){return false;}
-        current = next;
+        while (true)
+        {
+            //int slash_pos = temp.find('/');
+            size_t slash_pos = temp.find('/');
+            string part = temp.substr(0,slash_pos);
+            if (part == "..")
+            {
+                if (start->get_parent() != nullptr)
+                {
+                    start = find_parent(start.get());
+                }
+                if (slash_pos == string::npos){break;}
+                temp = temp.substr(slash_pos + 1);
+            }
+            else if(part == ".")
+            {
+                if (slash_pos == string::npos){break;}
+                temp = temp.substr(slash_pos + 1);
+            }
+            else
+            {
+                shared_ptr<Node> child = start->get_child(part) ;
+                if(child == nullptr) {return false;}
+                next = dynamic_pointer_cast<Directory>(child);
+                if(next == nullptr){return false;}
+                start = next;
+                if (slash_pos == string::npos){break;}
+                temp = temp.substr(slash_pos + 1);
+            }
+        }
+        current = start;
     }
     return true;
 }
@@ -373,7 +421,7 @@ void Shell::executeCommand()
 
     if (commands.find(cmdName) != commands.end())
     {
-        commands[cmdName]->execute(tokens, cout);
+        commands[cmdName]->execute(tokens,*fs, cout);
     }
     else
     {
