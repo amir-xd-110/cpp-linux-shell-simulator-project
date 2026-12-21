@@ -5,6 +5,8 @@
 #include <map>
 #include <algorithm>
 #include <iomanip>
+#include <stdexcept>
+#include <cstdlib>
 using namespace std;
 
 // ==================== FileSystem ====================
@@ -22,10 +24,11 @@ public:
     void set_parent(Directory* d) {parent = d;}
     Directory* get_parent() const {return parent;}
     string get_name() const {return name;}
+    void set_name(string n) {name = n;}
     virtual string get_type() const = 0;
 
 protected:
-    Node(string n , bool d): parent(nullptr) ,name(n), directory(d) {}
+    Node(string n, bool d): parent(nullptr), directory(d), name(n) {}
 };
 
 class Directory : public Node
@@ -39,6 +42,7 @@ public:
     shared_ptr<Node> get_child (const string& name) const;
     bool add_child( shared_ptr<Node> node);
     bool remove_child(const string& name);
+    void put_moved_child(string new_name, shared_ptr<Node> node);
     const map<string, shared_ptr<Node>>& get_children() const {return this->children;}
     size_t get_size() const{return 4096;}
 protected:
@@ -96,11 +100,18 @@ bool Directory::remove_child(const string& name)
     auto it = children.find(name);
     if (it == children.end())
     {
-        return false;;
+        return false;
     }
     it->second->set_parent(nullptr);
     children.erase(name);
     return true;
+}
+
+void Directory::put_moved_child(string new_name, shared_ptr<Node> node)
+{
+    node->set_name(new_name);
+    node->set_parent(this);
+    children[new_name] = node;
 }
 
 class File : public Node
@@ -116,15 +127,10 @@ public:
 protected:
 };
 
-
-
-
-
 class FileSystem
 {
 private:
     shared_ptr<Directory> root;
-    shared_ptr<Directory> homeAli;
     shared_ptr<Directory> current;
     shared_ptr<Directory> find_parent(Directory* target);
 public:
@@ -133,22 +139,21 @@ public:
     shared_ptr<Directory> get_current_directory() const{return current;}
     string get_current_path()const;
     bool change_Directory(const string& path);
-    bool resolve_path(const string& path,shared_ptr<Node>& result,bool& not_directory);
-    //shared_ptr<Directory> get_home_directory() const {return homeAli;}
+    bool resolve_path(const string& path, shared_ptr<Node>& result,
+                      bool& not_directory);
+    shared_ptr<Directory> find_parent_of_node(Node* target);
 protected:
 };
 
 FileSystem::FileSystem()
 {
-    shared_ptr<Directory> home;
     root = make_shared<Directory>("/");
-    home = make_shared<Directory>("home");
+    auto home = make_shared<Directory>("home");
     root->add_child(home);
-    homeAli = make_shared<Directory>("ali");
-    home->add_child(homeAli);
-    current = homeAli;
+    auto ali = make_shared<Directory>("ali");
+    home->add_child(ali);
+    current = ali;
 }
-
 
 string FileSystem::get_current_path() const
 {
@@ -156,14 +161,13 @@ string FileSystem::get_current_path() const
     Directory* directory = current.get();
     while(directory != nullptr)
     {
-
         name.push_back(directory->get_name());
         directory = directory->get_parent();
     }
     reverse(name.begin(), name.end());
     string temp;
 
-    for (int i = 0 ; i < name.size() ; i++)
+    for (size_t i = 0; i < name.size(); ++i)
     {
         if("/" == name[i]){continue;}
         temp += ("/"+name[i]);
@@ -171,7 +175,6 @@ string FileSystem::get_current_path() const
     if (temp == ""){return "/";}
     return temp;
 }
-
 
 bool FileSystem::change_Directory(const string& path)
 {
@@ -203,7 +206,6 @@ bool FileSystem::change_Directory(const string& path)
         return false;
     }
 
-
     shared_ptr<Directory> start;
     if(path[0] == '/')
     {
@@ -214,7 +216,7 @@ bool FileSystem::change_Directory(const string& path)
         shared_ptr<Directory> next;
         while (true)
         {
-            slash_pos = temp.find('/');            
+            slash_pos = temp.find('/');
             string part = temp.substr(0,slash_pos);
             if (part == "..")
             {
@@ -282,8 +284,6 @@ bool FileSystem::change_Directory(const string& path)
     return true;
 }
 
-
-
 shared_ptr<Directory> FileSystem::find_parent(Directory* target)
 {
     vector<shared_ptr<Directory>> directories;
@@ -317,42 +317,65 @@ shared_ptr<Directory> FileSystem::find_parent(Directory* target)
     return nullptr;
 }
 
+shared_ptr<Directory> FileSystem::find_parent_of_node(Node* target)
+{
+    if (target == nullptr || target == root.get())
+    {
+        return nullptr;
+    }
 
+    vector<shared_ptr<Directory>> directories;
+    directories.push_back(root);
 
-bool FileSystem::resolve_path(const string& path, shared_ptr<Node>& result,bool& not_directory)
+    while (!directories.empty())
+    {
+        shared_ptr<Directory> directory = directories.back();
+        directories.pop_back();
+
+        for (const auto& child : directory->get_children())
+        {
+            if (child.second.get() == target)
+            {
+                return directory;
+            }
+
+            if (child.second->isDirectory())
+            {
+                directories.push_back(
+                    dynamic_pointer_cast<Directory>(child.second));
+            }
+        }
+    }
+
+    return nullptr;
+}
+
+bool FileSystem::resolve_path(const string& path,
+                              shared_ptr<Node>& result,
+                              bool& not_directory)
 {
     not_directory = false;
 
     if (path.empty())
+    {
         return false;
+    }
 
-    shared_ptr<Node> node;
-
-    if (path[0] == '/')
-        node = root;
-    else
-        node = current;
-
-    size_t pos = 0;
+    shared_ptr<Node> node = path[0] == '/' ? root : current;
+    size_t pos = path[0] == '/' ? 1 : 0;
 
     while (pos < path.size())
     {
         size_t slash = path.find('/', pos);
-
-        string part;
-
-        if (slash == string::npos)
-            part = path.substr(pos);
-        else
-            part = path.substr(pos, slash - pos);
-
+        string part = path.substr(pos, slash - pos);
         pos = (slash == string::npos) ? path.size() : slash + 1;
 
         if (part.empty() || part == ".")
+        {
             continue;
+        }
 
         auto directory = dynamic_pointer_cast<Directory>(node);
-
         if (directory == nullptr)
         {
             not_directory = true;
@@ -362,15 +385,17 @@ bool FileSystem::resolve_path(const string& path, shared_ptr<Node>& result,bool&
         if (part == "..")
         {
             if (directory != root)
+            {
                 node = find_parent(directory.get());
-
+            }
             continue;
         }
 
         node = directory->get_child(part);
-
         if (node == nullptr)
+        {
             return false;
+        }
     }
 
     result = node;
@@ -378,236 +403,6 @@ bool FileSystem::resolve_path(const string& path, shared_ptr<Node>& result,bool&
 }
 
 
-
-class Command
-{
-private:
-public:
-    virtual ~Command() {}
-    virtual void execute(const vector<string>& args,FileSystem& fs, ostream& out) = 0;
-protected:
-};
-
-class PwdCommand : public Command
-{
-private:
-public:
-    void execute(const vector<string>& args,FileSystem& fs, ostream& out) override {out << fs.get_current_path() << endl;}
-protected:
-};
-
-
-class CdCommand : public Command
-{
-private:
-public:
-    void execute(const vector<string>& args,FileSystem& fs, ostream& out) override ;
-protected:
-};
-
-
-void CdCommand::execute(const vector<string>& args,FileSystem& fs, ostream& out)
-{
-    if (args.size() != 2)
-    {
-        out << "cd: invalid number of arguments" << endl;
-        return;
-    }
-    if(fs.change_Directory(args[1]))
-    {
-        return;
-    }
-    else
-    {
-        out << "cd: directory not found" << endl;
-        return;
-    }
-}
-
-
-
-class ExitCommand : public Command
-{
-private:
-public:
-    void execute(const vector<string>& args,FileSystem& fs, ostream& out) override {exit(0);}
-protected:
-};
-
-
-class LsCommand : public Command
-{
-private:
-public:
-    void execute(const vector<string>& args,FileSystem& fs, ostream& out) override ;
-protected:
-};
-
-
-void LsCommand::execute(const vector<string>& args,FileSystem& fs,ostream& out)
-{
-    bool show_all = false;
-    bool long_format = false;
-    vector<string> paths;
-
-    for (size_t i = 1; i < args.size(); i++)
-    {
-        if (args[i].empty())
-            continue;
-
-        if (args[i][0] == '-')
-        {
-            for (size_t j = 1; j < args[i].size(); j++)
-            {
-                if (args[i][j] == 'a')
-                {
-                    show_all = true;
-                }
-                else if (args[i][j] == 'l')
-                {
-                    long_format = true;
-                }
-                else
-                {
-                    throw runtime_error(
-                        string("invalid option -- '") +
-                        args[i][j] + "'");
-                }
-            }
-        }
-        else
-        {
-            paths.push_back(args[i]);
-        }
-    }
-
-    if (paths.empty())
-    {
-        paths.push_back(".");
-    }
-
-
-    vector<shared_ptr<Node>> results;
-
-    for (const string& path : paths)
-    {
-        shared_ptr<Node> result;
-        bool not_directory = false;
-
-        if (!fs.resolve_path(path, result, not_directory))
-        {
-            if (not_directory)
-            {
-                throw runtime_error(
-                    "cannot access '" + path +
-                    "': Not a directory");
-            }
-
-            throw runtime_error(
-                "cannot access '" + path +
-                "': No such file or directory");
-        }
-
-        results.push_back(result);
-    }
-
-    auto print_entry = [&](const string& name,const shared_ptr<Node>& node)
-    {
-        if (long_format)
-        {
-            if (node->isDirectory())
-            {
-                auto dir = dynamic_pointer_cast<Directory>(node);
-                out << 'd' << " "
-                    << setw(6) << dir->get_size()
-                    << " " << name << endl;
-            }
-            else
-            {
-                auto file = dynamic_pointer_cast<File>(node);
-                out << '-' << " "
-                    << setw(6) << file->get_size()
-                    << " " << name << endl;
-            }
-        }
-        else
-        {
-            out << name << endl;
-        }
-    };
-
-    for (size_t i = 0; i < results.size(); i++)
-    {
-        if (!results[i]->isDirectory())
-        {
-            print_entry(paths[i], results[i]);
-        }
-    }
-
-    bool printed_directory = false;
-
-    for (size_t i = 0; i < results.size(); i++)
-    {
-        if (!results[i]->isDirectory())
-        {
-            continue;
-        }
-
-        auto directory =
-            dynamic_pointer_cast<Directory>(results[i]);
-
-        if (results.size() > 1)
-        {
-            if (printed_directory)
-            {
-                out << endl;
-            }
-
-            out << paths[i] << ":" << endl;
-        }
-
-        if (show_all)
-        {
-            print_entry(".", directory);
-            auto parent = directory->get_parent();
-
-            if (parent != nullptr)
-            {
-                shared_ptr<Node> parent_node = nullptr;
-
-                if (long_format)
-                {
-                    out << "d "
-                        << setw(6) << 4096
-                        << " .." << endl;
-                }
-                else
-                {
-                    out << ".." << endl;
-                }
-            }
-            else
-            {
-                if (long_format)
-                    out << "d " << setw(6) << 4096 << " .." << endl;
-                else
-                    out << ".." << endl;
-            }
-        }
-
-        for (const auto& child : directory->get_children())
-        {
-            if (!show_all &&
-                !child.first.empty() &&
-                child.first[0] == '.')
-                continue;
-
-            print_entry(child.first, child.second);
-        }
-
-        printed_directory = true;
-    }
-}
 
 
 
@@ -618,7 +413,707 @@ void LsCommand::execute(const vector<string>& args,FileSystem& fs,ostream& out)
 
 
 // ==================== Shell ====================
+class Command
+{
+public:
+    virtual ~Command() {}
+    virtual void execute(const vector<string>& args, ostream& out) = 0;
+};
 
+class PwdCommand : public Command
+{
+private:
+    FileSystem* fs;
+
+public:
+    explicit PwdCommand(FileSystem* fs) : fs(fs) {}
+
+    void execute(const vector<string>&, ostream& out) override
+    {
+        out << fs->get_current_path() << endl;
+    }
+};
+
+class CdCommand : public Command
+{
+private:
+    FileSystem* fs;
+
+public:
+    explicit CdCommand(FileSystem* fs) : fs(fs) {}
+
+    void execute(const vector<string>& args, ostream& out) override
+    {
+        if (args.size() != 2)
+        {
+            out << "cd: invalid number of arguments" << endl;
+            return;
+        }
+
+        if (!fs->change_Directory(args[1]))
+        {
+            out << "cd: directory not found" << endl;
+        }
+    }
+};
+
+class ExitCommand : public Command
+{
+public:
+    void execute(const vector<string>&, ostream&) override
+    {
+        exit(0);
+    }
+};
+
+class LsCommand : public Command
+{
+private:
+    FileSystem* fs;
+
+public:
+    explicit LsCommand(FileSystem* fs) : fs(fs) {}
+
+    void execute(const vector<string>& args, ostream& out) override
+    {
+        bool show_all = false;
+        bool long_format = false;
+        vector<string> paths;
+
+        for (size_t i = 1; i < args.size(); ++i)
+        {
+            if (args[i].empty())
+            {
+                continue;
+            }
+
+            if (args[i][0] == '-')
+            {
+                for (size_t j = 1; j < args[i].size(); ++j)
+                {
+                    if (args[i][j] == 'a')
+                    {
+                        show_all = true;
+                    }
+                    else if (args[i][j] == 'l')
+                    {
+                        long_format = true;
+                    }
+                    else
+                    {
+                        throw runtime_error(
+                            string("invalid option -- '") +
+                            args[i][j] + "'");
+                    }
+                }
+            }
+            else
+            {
+                paths.push_back(args[i]);
+            }
+        }
+
+        if (paths.empty())
+        {
+            paths.push_back(".");
+        }
+
+        vector<shared_ptr<Node>> results;
+        for (const string& path : paths)
+        {
+            shared_ptr<Node> result;
+            bool not_directory = false;
+
+            if (!fs->resolve_path(path, result, not_directory))
+            {
+                if (not_directory)
+                {
+                    throw runtime_error(
+                        "cannot access '" + path +
+                        "': Not a directory");
+                }
+
+                throw runtime_error(
+                    "cannot access '" + path +
+                    "': No such file or directory");
+            }
+
+            results.push_back(result);
+        }
+
+        auto print_entry = [&](const string& name,
+                               const shared_ptr<Node>& node)
+        {
+            if (long_format)
+            {
+                if (node->isDirectory())
+                {
+                    auto directory =
+                        dynamic_pointer_cast<Directory>(node);
+                    out << 'd' << " "
+                        << setw(6) << directory->get_size()
+                        << " " << name << endl;
+                }
+                else
+                {
+                    auto file = dynamic_pointer_cast<File>(node);
+                    out << '-' << " "
+                        << setw(6) << file->get_size()
+                        << " " << name << endl;
+                }
+            }
+            else
+            {
+                out << name << endl;
+            }
+        };
+
+        for (size_t i = 0; i < results.size(); ++i)
+        {
+            if (!results[i]->isDirectory())
+            {
+                print_entry(paths[i], results[i]);
+            }
+        }
+
+        bool printed_directory = false;
+        for (size_t i = 0; i < results.size(); ++i)
+        {
+            if (!results[i]->isDirectory())
+            {
+                continue;
+            }
+
+            auto directory =
+                dynamic_pointer_cast<Directory>(results[i]);
+
+            if (results.size() > 1)
+            {
+                if (printed_directory)
+                {
+                    out << endl;
+                }
+                out << paths[i] << ":" << endl;
+            }
+
+            if (show_all)
+            {
+                print_entry(".", directory);
+                if (long_format)
+                {
+                    out << "d " << setw(6) << 4096 << " .." << endl;
+                }
+                else
+                {
+                    out << ".." << endl;
+                }
+            }
+
+            for (const auto& child : directory->get_children())
+            {
+                if (!show_all &&
+                    !child.first.empty() &&
+                    child.first[0] == '.')
+                {
+                    continue;
+                }
+                print_entry(child.first, child.second);
+            }
+
+            printed_directory = true;
+        }
+    }
+};
+
+class FileCommand : public Command
+{
+private:
+    FileSystem* fs;
+
+public:
+    explicit FileCommand(FileSystem* fs) : fs(fs) {}
+
+    void execute(const vector<string>& args, ostream& out) override
+    {
+        if (args.size() == 1)
+        {
+            throw runtime_error("file: missing operand");
+        }
+
+        for (size_t i = 1; i < args.size(); ++i)
+        {
+            string path = args[i];
+            auto child =
+                fs->get_current_directory()->get_child(path);
+
+            if (child == nullptr)
+            {
+                throw runtime_error(
+                    "file: cannot open '" + path +
+                    "' (No such file or directory)");
+            }
+
+            if (child->isDirectory())
+            {
+                out << path << ": directory" << endl;
+            }
+            else
+            {
+                auto file = dynamic_pointer_cast<File>(child);
+                string content = file->get_content();
+
+                if (content.empty())
+                {
+                    out << path << ": empty" << endl;
+                }
+                else if (path.size() >= 4 &&
+                         path.substr(path.size() - 4) == ".cpp")
+                {
+                    out << path << ": C++ source, ASCII text" << endl;
+                }
+                else if (path.size() >= 2 &&
+                         path.substr(path.size() - 2) == ".h")
+                {
+                    out << path << ": C++ source, ASCII text" << endl;
+                }
+                else
+                {
+                    out << path << ": ASCII text" << endl;
+                }
+            }
+        }
+    }
+};
+
+class NanoCommand : public Command
+{
+private:
+    FileSystem* fs;
+
+public:
+    explicit NanoCommand(FileSystem* fs) : fs(fs) {}
+
+    void execute(const vector<string>& args, ostream& out) override
+    {
+        if (args.size() < 2)
+        {
+            throw runtime_error("nano: missing file operand");
+        }
+        if (args.size() > 2)
+        {
+            throw runtime_error("nano: too many arguments");
+        }
+
+        string path = args[1];
+        auto current = fs->get_current_directory();
+        auto existing = current->get_child(path);
+
+        if (existing != nullptr && existing->isDirectory())
+        {
+            throw runtime_error("nano: " + path + ": Is a directory");
+        }
+
+        vector<string> lines;
+        string line;
+        bool should_save = false;
+
+        while (getline(cin, line))
+        {
+            if (line == ":wq")
+            {
+                should_save = true;
+                break;
+            }
+            if (line == ":q")
+            {
+                break;
+            }
+            lines.push_back(line);
+        }
+
+        if (!should_save)
+        {
+            return;
+        }
+
+        string appended;
+        for (const string& text : lines)
+        {
+            appended += text + "\n";
+        }
+
+        auto file = dynamic_pointer_cast<File>(existing);
+        if (file == nullptr)
+        {
+            file = make_shared<File>(path, appended);
+            current->add_child(file);
+        }
+        else
+        {
+            file->set_content(file->get_content() + appended);
+        }
+
+        out << "[nano] saved '" << path << "' ("
+            << file->get_content().size() << " bytes)" << endl;
+    }
+};
+
+class MvCommand : public Command
+{
+private:
+    FileSystem* fs;
+
+    string last_name(string path)
+    {
+        while (path.size() > 1 && path.back() == '/')
+        {
+            path.pop_back();
+        }
+        size_t pos = path.find_last_of('/');
+        return pos == string::npos ? path : path.substr(pos + 1);
+    }
+
+    string parent_part(string path)
+    {
+        while (path.size() > 1 && path.back() == '/')
+        {
+            path.pop_back();
+        }
+        size_t pos = path.find_last_of('/');
+        if (pos == string::npos)
+        {
+            return "";
+        }
+        if (pos == 0)
+        {
+            return "/";
+        }
+        return path.substr(0, pos);
+    }
+
+    shared_ptr<Node> find_by_path(string path)
+    {
+        if (path == "/")
+        {
+            return fs->get_root();
+        }
+        if (path == "." || path.empty())
+        {
+            return fs->get_current_directory();
+        }
+
+        shared_ptr<Directory> current;
+        string rest = path;
+        if (path[0] == '/')
+        {
+            current = fs->get_root();
+            rest = path.substr(1);
+        }
+        else
+        {
+            current = fs->get_current_directory();
+        }
+
+        size_t start = 0;
+        while (start < rest.size())
+        {
+            size_t slash = rest.find('/', start);
+            string part = rest.substr(
+                start, slash == string::npos ? string::npos : slash - start);
+
+            if (part.empty() || part == ".")
+            {
+                if (slash == string::npos)
+                {
+                    break;
+                }
+                start = slash + 1;
+                continue;
+            }
+
+            if (part == "..")
+            {
+                auto parent = fs->find_parent_of_node(current.get());
+                if (parent != nullptr)
+                {
+                    current = parent;
+                }
+                if (slash == string::npos)
+                {
+                    break;
+                }
+                start = slash + 1;
+                continue;
+            }
+
+            shared_ptr<Node> next = current->get_child(part);
+            if (next == nullptr)
+            {
+                return nullptr;
+            }
+            if (slash == string::npos)
+            {
+                return next;
+            }
+            if (!next->isDirectory())
+            {
+                throw runtime_error(
+                    "mv: cannot move '" + path +
+                    "': Not a directory");
+            }
+
+            current = dynamic_pointer_cast<Directory>(next);
+            start = slash + 1;
+        }
+        return current;
+    }
+
+    bool inside_self(shared_ptr<Directory> source,
+                     shared_ptr<Directory> destination)
+    {
+        Directory* current = destination.get();
+        while (current != nullptr)
+        {
+            if (current == source.get())
+            {
+                return true;
+            }
+            auto parent = fs->find_parent_of_node(current);
+            current = parent == nullptr ? nullptr : parent.get();
+        }
+        return false;
+    }
+
+public:
+    explicit MvCommand(FileSystem* fs) : fs(fs) {}
+
+    void execute(const vector<string>& args, ostream& out) override
+    {
+        char mode = 'f';
+        bool verbose = false;
+        vector<string> paths;
+
+        for (size_t i = 1; i < args.size(); ++i)
+        {
+            const string& arg = args[i];
+            if (arg.size() > 1 && arg[0] == '-')
+            {
+                for (size_t j = 1; j < arg.size(); ++j)
+                {
+                    char option = arg[j];
+                    if (option == 'i' || option == 'f' || option == 'n')
+                    {
+                        mode = option;
+                    }
+                    else if (option == 'v')
+                    {
+                        verbose = true;
+                    }
+                    else
+                    {
+                        throw runtime_error(
+                            string("mv: invalid option -- '") +
+                            option + "'");
+                    }
+                }
+            }
+            else
+            {
+                paths.push_back(arg);
+            }
+        }
+
+        if (paths.empty())
+        {
+            throw runtime_error("mv: missing file operand");
+        }
+        if (paths.size() == 1)
+        {
+            throw runtime_error(
+                "mv: missing destination file operand after '" +
+                paths[0] + "'");
+        }
+
+        string destination = paths.back();
+        shared_ptr<Node> destination_node =
+            find_by_path(destination);
+        bool destination_is_directory =
+            destination_node != nullptr &&
+            destination_node->isDirectory();
+
+        if (paths.size() - 1 > 1 && !destination_is_directory)
+        {
+            throw runtime_error(
+                "mv: target '" + destination +
+                "' is not a directory");
+        }
+
+        for (size_t i = 0; i < paths.size() - 1; ++i)
+        {
+            string source = paths[i];
+            string source_name = last_name(source);
+            shared_ptr<Node> source_node = find_by_path(source);
+
+            if (source_node == nullptr)
+            {
+                throw runtime_error(
+                    "mv: cannot move '" + source + "' to '" +
+                    destination +
+                    "': No such file or directory");
+            }
+
+            shared_ptr<Directory> target_parent;
+            string target_name;
+
+            if (destination_is_directory)
+            {
+                target_parent =
+                    dynamic_pointer_cast<Directory>(destination_node);
+                target_name = source_name;
+            }
+            else
+            {
+                string parent_path = parent_part(destination);
+                shared_ptr<Node> parent_node =
+                    parent_path.empty()
+                        ? fs->get_current_directory()
+                        : find_by_path(parent_path);
+
+                if (parent_node == nullptr)
+                {
+                    throw runtime_error(
+                        "mv: cannot move '" + source + "' to '" +
+                        destination +
+                        "': No such file or directory");
+                }
+                if (!parent_node->isDirectory())
+                {
+                    throw runtime_error(
+                        "mv: cannot move '" + source + "' to '" +
+                        destination + "': Not a directory");
+                }
+
+                target_parent =
+                    dynamic_pointer_cast<Directory>(parent_node);
+                target_name = last_name(destination);
+            }
+
+            shared_ptr<Node> existing =
+                target_parent->get_child(target_name);
+            if (existing != nullptr)
+            {
+                if (existing == source_node)
+                {
+                    throw runtime_error(
+                        "mv: '" + source + "' and '" + destination +
+                        "' are the same file");
+                }
+
+                if (source_node->isDirectory() &&
+                    !existing->isDirectory())
+                {
+                    throw runtime_error(
+                        "mv: cannot overwrite non-directory '" +
+                        destination + "' with directory '" + source + "'");
+                }
+                if (!source_node->isDirectory() &&
+                    existing->isDirectory())
+                {
+                    throw runtime_error(
+                        "mv: cannot overwrite directory '" +
+                        destination +
+                        "' with non-directory");
+                }
+                if (source_node->isDirectory() &&
+                    existing->isDirectory())
+                {
+                    throw runtime_error(
+                        "mv: cannot move '" + source + "' to '" +
+                        destination +
+                        "': Directory not empty");
+                }
+                if (mode == 'n')
+                {
+                    continue;
+                }
+                if (mode == 'i')
+                {
+                    out << "mv: overwrite '" << destination << "'? ";
+                    string answer;
+                    if (!getline(cin, answer))
+                    {
+                        continue;
+                    }
+                    if (answer.empty() ||
+                        (answer[0] != 'y' && answer[0] != 'Y'))
+                    {
+                        continue;
+                    }
+                }
+
+                target_parent->remove_child(target_name);
+            }
+
+            if (source_node->isDirectory())
+            {
+                auto source_directory =
+                    dynamic_pointer_cast<Directory>(source_node);
+                if (inside_self(source_directory, target_parent))
+                {
+                    throw runtime_error(
+                        "mv: cannot move '" + source +
+                        "' to a subdirectory of itself, '" +
+                        destination + "'");
+                }
+            }
+
+            auto old_parent =
+                fs->find_parent_of_node(source_node.get());
+            if (old_parent != nullptr)
+            {
+                old_parent->remove_child(source_node->get_name());
+            }
+
+            target_parent->put_moved_child(
+                target_name, source_node);
+
+            if (verbose)
+            {
+                out << "renamed '" << source << "' -> '"
+                    << destination << "'" << endl;
+            }
+        }
+    }
+};
+
+class BigDashClearCommand : public Command
+{
+public:
+    void execute(const vector<string>& args, ostream& out) override
+    {
+        bool show_banner = false;
+
+        for (size_t i = 1; i < args.size(); ++i)
+        {
+            if (args[i] == "--banner")
+            {
+                show_banner = true;
+            }
+            else
+            {
+                throw runtime_error(
+                    "BigDashClear: invalid option '" +
+                    args[i] + "'");
+            }
+        }
+
+        out << "\033[2J\033[H";
+        if (show_banner)
+        {
+            out << "[BigDashClear] screen cleared" << endl;
+        }
+    }
+};
 
 class Shell
 {
@@ -629,7 +1124,7 @@ class Shell
         void displayPath();
         void Tokenizer(string command);
         string TildeExpansion(string command);
-        void executeCommand();
+        void executeManager();
         void set_filesystem(FileSystem* filesystem);
     private:
         string username;
@@ -647,8 +1142,8 @@ Shell::Shell(string username, string hostname, string currentAddress)
     this->currentAddress = currentAddress;
     this->fs = nullptr;
 
-    commands["pwd"] = new PwdCommand();
     commands["exit"] = new ExitCommand();
+    commands["bigdash-clear"] = new BigDashClearCommand();
 }
 
 Shell::~Shell()
@@ -662,6 +1157,12 @@ Shell::~Shell()
 void Shell::set_filesystem(FileSystem* filesystem)
 {
     fs = filesystem;
+    commands["pwd"] = new PwdCommand(fs);
+    commands["cd"] = new CdCommand(fs);
+    commands["ls"] = new LsCommand(fs);
+    commands["file"] = new FileCommand(fs);
+    commands["nano"] = new NanoCommand(fs);
+    commands["mv"] = new MvCommand(fs);
 }
 
 void Shell::displayPath()
@@ -669,7 +1170,8 @@ void Shell::displayPath()
     string homeDir = "/home/" + username;
     int sizeHomeDir = homeDir.size();
 
-    string pathToShow = currentAddress;
+    string pathToShow =
+        fs != nullptr ? fs->get_current_path() : currentAddress;
 
     if (pathToShow.substr(0, sizeHomeDir) == homeDir)
     {
@@ -678,7 +1180,7 @@ void Shell::displayPath()
     cout << username << "@" << hostname << ":" << pathToShow << "$ ";
 }
 
-void Shell::executeCommand()
+void Shell::executeManager()
 {
     if (tokens.empty()) return;
 
@@ -686,7 +1188,7 @@ void Shell::executeCommand()
 
     if (commands.find(cmdName) != commands.end())
     {
-        commands[cmdName]->execute(tokens,*fs, cout);
+        commands[cmdName]->execute(tokens, cout);
     }
     else
     {
@@ -749,7 +1251,7 @@ int main()
         try
         {
             shell.Tokenizer(prompt);
-            shell.executeCommand();
+            shell.executeManager();
             shell.displayPath();
         }
         catch (const exception& e)
