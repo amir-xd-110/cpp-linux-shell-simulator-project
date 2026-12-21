@@ -686,6 +686,36 @@ public:
     }
 };
 
+class BigDashClearCommand : public Command
+{
+public:
+    void execute(const vector<string>& args, ostream& out) override
+    {
+        bool showBanner = false;
+
+        for (int i = 1; i < (int)args.size(); i++)
+        {
+            if (args[i] == "--banner")
+            {
+                showBanner = true;
+            }
+            else
+            {
+                throw runtime_error("BigDashClear: invalid option '" + args[i] + "'");
+            }
+        }
+
+        // پاک کردن صفحه در ترمینال‌های ANSI و بازگشت مکان‌نما به بالا
+        out << "\033[2J\033[H";
+
+        if (showBanner)
+        {
+            out << "[BigDashClear] screen cleared" << endl;
+        }
+    }
+};
+
+
 class Shell
 {
     public:
@@ -715,6 +745,7 @@ Shell::Shell(string username, string hostname, string currentAddress)
 
     commands["pwd"] = new PwdCommand();
     commands["exit"] = new ExitCommand();
+    commands["bigdash-clear"] = new BigDashClearCommand();
 }
 
 Shell::~Shell()
