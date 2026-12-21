@@ -371,6 +371,79 @@ public:
 };
 
 
+class NanoCommand : public Command
+{
+private:
+    FileSystem* fs;
+
+public:
+    NanoCommand(FileSystem* fs) : fs(fs) {}
+
+    void execute(const vector<string>& args, ostream& out) override
+    {
+        if (args.size() < 2)
+        {
+            throw runtime_error("nano: missing file operand");
+        }
+        if (args.size() > 2)
+        {
+            throw runtime_error("nano: too many arguments");
+        }
+
+        string path = args[1];
+        auto currentDir = fs->get_current_directory();
+        auto existing = currentDir->get_child(path);
+
+        if (existing != nullptr && existing->isDirectory())
+        {
+            throw runtime_error("nano: " + path + ": Is a directory");
+        }
+
+        vector<string> lines;
+        string line;
+        bool shouldSave = false;
+
+        while (getline(cin, line))
+        {
+            if (line == ":wq")
+            {
+                shouldSave = true;
+                break;
+            }
+            if (line == ":q")
+            {
+                shouldSave = false;
+                break;
+            }
+            lines.push_back(line);
+        }
+
+        if (!shouldSave)
+        {
+            return;
+        }
+
+        string appended;
+        for (const string& l : lines)
+        {
+            appended += l + "\n";
+        }
+
+        shared_ptr<File> file = dynamic_pointer_cast<File>(existing);
+        if (file == nullptr)
+        {
+            file = make_shared<File>(path, appended);
+            currentDir->add_child(file);
+        }
+        else
+        {
+            file->set_content(file->get_content() + appended);
+        }
+
+        out << "[nano] saved '" << path << "' (" << file->get_content().size() << " bytes)" << endl;
+    }
+};
+
 class Shell
 {
     public:
@@ -414,6 +487,7 @@ void Shell::set_filesystem(FileSystem* filesystem)
 {
     fs = filesystem;
     commands["file"] = new FileCommand(fs);
+    commands["nano"] = new NanoCommand(fs);
 }
 
 void Shell::displayPath()
